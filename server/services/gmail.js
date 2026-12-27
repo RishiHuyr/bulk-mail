@@ -24,19 +24,27 @@ export function classifyGmailError(err) {
     'Unknown Gmail API error';
   const msg = String(rawMessage).toLowerCase();
 
-  // Authentication / revoked token
+  // Authentication / revoked token / missing gmail.send scope
   if (
     status === 401 ||
     msg.includes('invalid_grant') ||
     msg.includes('token has been expired or revoked') ||
     msg.includes('invalid credentials') ||
-    reasons.includes('autherror')
+    msg.includes('insufficient authentication scopes') ||
+    msg.includes('insufficient_scope') ||
+    msg.includes('insufficient permission') ||
+    reasons.includes('autherror') ||
+    reasons.includes('insufficientpermissions')
   ) {
+    const missingScope =
+      msg.includes('scope') || msg.includes('permission') || reasons.includes('insufficientpermissions');
     return {
       kind: 'auth',
       retryable: false,
       pauseCampaign: true,
-      message: 'Gmail authorization expired or was revoked. Reconnect your account in Settings.',
+      message: missingScope
+        ? 'Missing Gmail send permission. Click Reconnect in Settings and check the box for "Send email on your behalf".'
+        : 'Gmail authorization expired or was revoked. Reconnect your account in Settings.',
     };
   }
 
@@ -179,11 +187,17 @@ export async function handleOAuthCallback({ code, state }) {
   const tokenExpiry = tokens.expiry_date ? new Date(tokens.expiry_date).toISOString() : null;
   const now = new Date().toISOString();
 
+  const grantedScope = String(tokens.scope || '');
+  const hasSendScope = grantedScope.includes('https://www.googleapis.com/auth/gmail.send');
+  const scopeError = hasSendScope
+    ? null
+    : 'Gmail send permission was not granted. Click Reconnect and check the box for "Send email on your behalf".';
+
   await db.run(
     `INSERT INTO gmail_connections (
        user_id, email, name, picture, access_token_enc, refresh_token_enc,
        token_expiry, scope, needs_reconnect, last_error, connected_at, updated_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $10)
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
      ON CONFLICT (user_id) DO UPDATE SET
        email = EXCLUDED.email,
        name = EXCLUDED.name,
@@ -193,7 +207,7 @@ export async function handleOAuthCallback({ code, state }) {
        token_expiry = EXCLUDED.token_expiry,
        scope = EXCLUDED.scope,
        needs_reconnect = EXCLUDED.needs_reconnect,
-       last_error = NULL,
+       last_error = EXCLUDED.last_error,
        updated_at = EXCLUDED.updated_at`,
     [
       stateRecord.user_id,
@@ -203,13 +217,22 @@ export async function handleOAuthCallback({ code, state }) {
       accessTokenEnc,
       refreshTokenEnc,
       tokenExpiry,
-      tokens.scope || config.google.scopes.join(' '),
-      false,
+      grantedScope,
+      !hasSendScope,
+      scopeError,
       now,
     ],
   );
 
-  emitUserEvent(stateRecord.user_id, 'gmail:updated', { connected: true, email: profile.email });
+  emitUserEvent(stateRecord.user_id, 'gmail:updated', {
+    connected: true,
+    email: profile.email,
+    needsReconnect: !hasSendScope,
+  });
+
+  if (!hasSendScope) {
+    throw new Error(scopeError);
+  }
   return { userId: stateRecord.user_id, email: profile.email };
 }
 
@@ -239,17 +262,28 @@ export async function getGmailStatus(userId) {
   const sentToday = await getSentTodayCount(userId);
   const dailyLimit = Number(settings?.default_daily_limit || config.queue.defaultDailyLimit);
 
+  const hasSendScope = conn
+    ? String(conn.scope || '').includes('https://www.googleapis.com/auth/gmail.send')
+    : false;
+  const needsReconnect = Boolean(conn && (conn.needs_reconnect || !hasSendScope));
+  const lastError =
+    conn?.last_error ||
+    (conn && !hasSendScope
+      ? 'Gmail send permission was not granted. Click Reconnect and check the box for "Send email on your behalf".'
+      : null);
+
   return {
     configured: config.google.configured,
     redirectUri: config.google.redirectUri,
     connected: Boolean(conn),
+    hasSendScope,
     email: conn?.email || null,
     name: conn?.name || null,
     picture: conn?.picture || null,
     tokenExpiry: conn?.token_expiry || null,
     scope: conn?.scope || null,
-    needsReconnect: Boolean(conn?.needs_reconnect),
-    lastError: conn?.last_error || null,
+    needsReconnect,
+    lastError,
     connectedAt: conn?.connected_at || null,
     sentToday,
     dailyLimit,

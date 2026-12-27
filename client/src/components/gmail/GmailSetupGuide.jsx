@@ -142,8 +142,9 @@ export function GmailSetupGuide({ compact = false }) {
         </div>
         {gmail.needsReconnect && (
           <div className="border-t border-amber-200 bg-amber-50 px-5 py-3 text-xs text-amber-900">
-            <strong>Action required:</strong> Your Google OAuth token expired or was revoked. Click{' '}
-            <strong>Reconnect</strong> above to resume paused campaigns.
+            <strong>Action required:</strong>{' '}
+            {gmail.lastError ||
+              'Your Google OAuth token expired or was revoked. Click Reconnect above to resume paused campaigns.'}
           </div>
         )}
       </Card>

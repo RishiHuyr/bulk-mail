@@ -138,6 +138,10 @@ test('gmail error classifier handles quota, auth, temporary, and bounce errors',
   assert.equal(classifyGmailError(authErr).kind, 'auth');
   assert.equal(classifyGmailError(authErr).pauseCampaign, true);
 
+  const scopeErr = { code: 403, message: 'Request had insufficient authentication scopes.' };
+  assert.equal(classifyGmailError(scopeErr).kind, 'auth');
+  assert.equal(classifyGmailError(scopeErr).pauseCampaign, true);
+
   const tempErr = { code: 503, message: 'Backend temporarily unavailable' };
   assert.equal(classifyGmailError(tempErr).kind, 'temporary');
   assert.equal(classifyGmailError(tempErr).retryable, true);
