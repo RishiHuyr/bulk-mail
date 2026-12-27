@@ -1,0 +1,15 @@
+Name,Email,Company,Role,OptedIn
+Maya Patel,maya.patel@northstarlabs.example,Northstar Labs,Product Lead,yes
+David Kim,david.kim@harborline.example,Harborline Logistics,Operations Manager,yes
+Sofia Alvarez,sofia.alvarez@brightleaf.example,Brightleaf Health,Head of Growth,yes
+Liam O'Connor,liam.oconnor@cobaltcloud.example,Cobalt Cloud,CTO,yes
+Priya Nair,priya.nair@verveanalytics.example,Verve Analytics,Data Director,yes
+Hannah Brooks,hannah.brooks@solstice.example,Solstice Design,Founder,yes
+Noah Takahashi,noah.takahashi@kinetix.example,Kinetix Robotics,VP Engineering,yes
+Elena Rossi,elena.rossi@veridian.example,Veridian Bio,Partnerships Lead,yes
+Omar Hassan,omar.hassan@atlaspay.example,AtlasPay,Head of Product,yes
+Claire Bennett,claire.bennett@meadowbrook.example,Meadowbrook Edu,Program Director,yes
+Duplicate Entry,MAYA.PATEL@northstarlabs.example,Northstar Labs,Product Lead,yes
+Bad Email Row,not-an-email-address,Acme Corp,Analyst,yes
+Missing TLD,user@invalidlocal,Test Co,Intern,yes
+,sarah.chen@oakridge.example,Oakridge Capital,Principal,yes
