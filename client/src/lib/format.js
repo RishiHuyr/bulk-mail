@@ -91,3 +91,42 @@ export const CONTACT_STATUS_META = {
   duplicate: { label: 'Duplicate', tone: 'slate' },
   suppressed: { label: 'Suppressed', tone: 'amber' },
 };
+
+export const SENDING_PRESETS = [
+  {
+    id: 'ultra_safe',
+    label: 'Ultra-Safe',
+    hint: 'New Gmail (30s gap)',
+    delayMs: 30000,
+    maxPerMinute: 2,
+    dailyLimit: 50,
+  },
+  {
+    id: 'safe_gmail',
+    label: 'Safe Gmail',
+    hint: 'Recommended (15s gap)',
+    delayMs: 15000,
+    maxPerMinute: 4,
+    dailyLimit: 100,
+  },
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    hint: 'Warmed domain (5s gap)',
+    delayMs: 5000,
+    maxPerMinute: 12,
+    dailyLimit: 500,
+  },
+];
+
+export function estimateCampaignMinutes({ recipientCount, delayMs, maxPerMinute, batchSize = 20, batchCooldownMs = 120000 }) {
+  const count = Number(recipientCount || 0);
+  if (count <= 0) return 0;
+  const safeMaxPerMinute = Math.max(1, Number(maxPerMinute || 4));
+  const effectiveDelayMs = Math.max(250, Number(delayMs || 15000), Math.ceil(60000 / safeMaxPerMinute));
+  // Average jitter is ~12.5% of effective delay
+  const perEmailMs = effectiveDelayMs * 1.125;
+  const cooldownCount = count > batchSize ? Math.floor((count - 1) / batchSize) : 0;
+  const totalMs = Math.max(0, count - 1) * perEmailMs + cooldownCount * batchCooldownMs;
+  return Math.max(1, Math.ceil(totalMs / 60000));
+}

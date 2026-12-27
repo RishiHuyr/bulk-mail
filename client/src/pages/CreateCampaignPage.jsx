@@ -18,7 +18,7 @@ import { CsvUploadModal } from '../components/contacts/CsvUploadModal';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatNumber } from '../lib/format';
+import { formatNumber, SENDING_PRESETS, estimateCampaignMinutes } from '../lib/format';
 
 const DEFAULT_BODY = `<p>Hi {{name|there}},</p>
 <p>Thanks for opting in to updates from our team. I wanted to share a quick note tailored for {{company|your team}}.</p>
@@ -37,8 +37,8 @@ export function CreateCampaignPage({ preselectedIds = [], onClearPreselected, on
   const [senderName, setSenderName] = useState(user?.name || '');
   const [subject, setSubject] = useState('');
   const [htmlBody, setHtmlBody] = useState(DEFAULT_BODY);
-  const [delayMs, setDelayMs] = useState(1500);
-  const [maxPerMinute, setMaxPerMinute] = useState(30);
+  const [delayMs, setDelayMs] = useState(15000);
+  const [maxPerMinute, setMaxPerMinute] = useState(4);
   const [maxRetries, setMaxRetries] = useState(3);
   const [optInConfirmed, setOptInConfirmed] = useState(false);
 
@@ -244,10 +244,12 @@ export function CreateCampaignPage({ preselectedIds = [], onClearPreselected, on
     });
   };
 
-  const estimatedMinutes = Math.max(
-    1,
-    Math.ceil(recipientCount / Math.max(1, Math.min(Number(maxPerMinute) || 30, 60000 / Math.max(250, Number(delayMs) || 1500)))),
-  );
+  const estimatedMinutes = estimateCampaignMinutes({
+    recipientCount,
+    delayMs,
+    maxPerMinute,
+  });
+  const isFastForPersonalGmail = Number(delayMs) < 10000 || Number(maxPerMinute) > 6;
 
   return (
     <div className="space-y-6">
@@ -458,13 +460,41 @@ export function CreateCampaignPage({ preselectedIds = [], onClearPreselected, on
               4. Queue & Rate Limits
             </h3>
 
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold text-slate-600">Speed Preset</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {SENDING_PRESETS.map((preset) => {
+                  const active =
+                    Number(delayMs) === preset.delayMs && Number(maxPerMinute) === preset.maxPerMinute;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setDelayMs(preset.delayMs);
+                        setMaxPerMinute(preset.maxPerMinute);
+                      }}
+                      className={`rounded-xl border px-2 py-2 text-left transition ${
+                        active
+                          ? 'border-brand-300 bg-brand-50 text-brand-800 ring-1 ring-brand-200'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="block text-[11px] font-semibold">{preset.label}</span>
+                      <span className="block text-[10px] text-slate-500">{preset.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <Input
                 label="Delay (ms)"
                 type="number"
                 min={250}
-                max={60000}
-                step={250}
+                max={120000}
+                step={500}
                 value={delayMs}
                 onChange={(e) => setDelayMs(e.target.value)}
               />
@@ -487,8 +517,21 @@ export function CreateCampaignPage({ preselectedIds = [], onClearPreselected, on
               onChange={(e) => setMaxRetries(e.target.value)}
             />
 
+            {isFastForPersonalGmail && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  Fast pace for personal <strong>@gmail.com</strong> accounts — Gmail may bounce
+                  emails with <em>"reached a limit for sending mail"</em>. Use{' '}
+                  <strong>Safe Gmail</strong> or <strong>Ultra-Safe</strong> preset for better
+                  delivery.
+                </span>
+              </div>
+            )}
+
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Emails are sent individually with exponential backoff retries. Estimated duration:{' '}
+              Emails are spaced evenly with human-like jitter (+0–25%) plus a ~2 min cooldown every
+              20 emails. Estimated duration:{' '}
               <strong className="text-navy-900">~{recipientCount > 0 ? estimatedMinutes : 0} min</strong>.
               Automatically pauses if Gmail returns a quota or rate-limit error.
             </p>

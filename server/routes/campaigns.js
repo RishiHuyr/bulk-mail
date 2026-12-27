@@ -21,7 +21,7 @@ const campaignSchema = z.object({
   senderName: z.string().trim().max(120).optional().default(''),
   subject: z.string().trim().min(1, 'Subject is required').max(300),
   htmlBody: z.string().max(250000).default(''),
-  delayMs: z.number().int().min(250).max(60000).optional(),
+  delayMs: z.number().int().min(250).max(120000).optional(),
   maxPerMinute: z.number().int().min(1).max(120).optional(),
   maxRetries: z.number().int().min(0).max(6).optional(),
   optInConfirmed: z.boolean().optional().default(false),

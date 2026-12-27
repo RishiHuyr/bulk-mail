@@ -62,7 +62,7 @@ function canSendInRateWindow(userId, maxPerMinute) {
   const key = String(userId);
   const timestamps = (sendTimestampsByUser.get(key) || []).filter((ts) => ts > windowStart);
   sendTimestampsByUser.set(key, timestamps);
-  return timestamps.length < Math.max(1, Number(maxPerMinute || 30));
+  return timestamps.length < Math.max(1, Number(maxPerMinute || config.queue.defaultMaxPerMinute));
 }
 
 function recordSendTimestamp(userId) {
@@ -72,8 +72,50 @@ function recordSendTimestamp(userId) {
   sendTimestampsByUser.set(key, list);
 }
 
+export function computePacingDelayMs({
+  delayMs,
+  maxPerMinute,
+  sentInBatch = 0,
+  batchSize = config.queue.batchSize,
+  batchCooldownMs = config.queue.batchCooldownMs,
+  random = Math.random,
+}) {
+  const safeMaxPerMinute = Math.max(1, Number(maxPerMinute || config.queue.defaultMaxPerMinute));
+  const minSpacingFromRate = Math.ceil(60000 / safeMaxPerMinute);
+  const configuredDelay = Math.max(250, Number(delayMs || config.queue.defaultDelayMs));
+  // Spread sends evenly across the minute so low delayMs + low maxPerMinute never bursts
+  const effectiveDelay = Math.max(configuredDelay, minSpacingFromRate);
+  const jitter = Math.floor(effectiveDelay * random() * 0.25);
+
+  const shouldCooldown = batchCooldownMs > 0 && batchSize > 0 && sentInBatch > 0 && sentInBatch % batchSize === 0;
+  const cooldownMs = shouldCooldown ? batchCooldownMs + Math.floor(batchCooldownMs * random() * 0.15) : 0;
+
+  return {
+    effectiveDelay,
+    jitter,
+    shouldCooldown,
+    cooldownMs,
+    totalWaitMs: shouldCooldown ? Math.max(effectiveDelay + jitter, cooldownMs) : effectiveDelay + jitter,
+  };
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Sleep in short slices so Pause/Cancel takes effect within ~2s even during long delays or batch cooldowns
+async function sleepInterruptible(ms, campaignId) {
+  const deadline = Date.now() + Math.max(0, ms);
+  while (Date.now() < deadline) {
+    const remaining = deadline - Date.now();
+    await sleep(Math.min(2000, remaining));
+    if (Date.now() >= deadline) break;
+    const row = await db.get('SELECT status FROM campaigns WHERE id = $1', [campaignId]);
+    if (!row || !['queued', 'sending'].includes(row.status)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 async function finalizeCampaignIfDone(campaign) {
@@ -162,6 +204,7 @@ async function claimNextRecipient(campaignId) {
 async function processCampaign(campaignId) {
   if (activeCampaignLoops.has(campaignId)) return;
   activeCampaignLoops.add(campaignId);
+  let sentInRun = 0;
 
   try {
     while (true) {
@@ -252,6 +295,7 @@ async function processCampaign(campaignId) {
         });
 
         recordSendTimestamp(campaign.user_id);
+        sentInRun += 1;
         const sentAt = new Date().toISOString();
         await db.run(
           `UPDATE campaign_recipients
@@ -345,10 +389,43 @@ async function processCampaign(campaignId) {
         emitUserEvent(campaign.user_id, 'dashboard:updated', {});
       }
 
-      // Configurable inter-email delay + tiny jitter (0-12%) to avoid burst patterns
-      const baseDelay = Math.max(250, Number(campaign.delay_ms || config.queue.defaultDelayMs));
-      const jitter = Math.floor(baseDelay * Math.random() * 0.12);
-      await sleep(baseDelay + jitter);
+      // Check if any recipients remain before waiting; avoids trailing delay after final email
+      const remainingRow = await db.get(
+        `SELECT COUNT(*) AS cnt FROM campaign_recipients WHERE campaign_id = $1 AND status = 'pending'`,
+        [campaign.id],
+      );
+      if (Number(remainingRow?.cnt || 0) === 0) {
+        const freshCampaign = await db.get('SELECT * FROM campaigns WHERE id = $1', [campaign.id]);
+        if (freshCampaign) await finalizeCampaignIfDone(freshCampaign);
+        break;
+      }
+
+      // Smooth human-like pacing (honors both delay_ms and max_per_minute spacing) + batch cooldown
+      const pacing = computePacingDelayMs({
+        delayMs: campaign.delay_ms,
+        maxPerMinute: campaign.max_per_minute,
+        sentInBatch: sentInRun,
+        batchSize: config.queue.batchSize,
+        batchCooldownMs: config.queue.batchCooldownMs,
+      });
+
+      if (pacing.shouldCooldown) {
+        const waitSeconds = Math.round(pacing.totalWaitMs / 1000);
+        await logCampaignEvent(
+          campaign.id,
+          'info',
+          'batch_cooldown',
+          `Batch cooldown: pausing ~${waitSeconds}s after ${sentInRun} email(s) to protect Gmail sending limits.`,
+        );
+        emitUserEvent(campaign.user_id, 'queue:event', {
+          campaignId: campaign.id,
+          type: 'batch_cooldown',
+          waitSeconds,
+        });
+      }
+
+      const shouldContinue = await sleepInterruptible(pacing.totalWaitMs, campaign.id);
+      if (!shouldContinue) break;
     }
   } catch (err) {
     console.error(`[queue] Unexpected error in campaign ${campaignId}:`, err);

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Gauge, ShieldCheck, User, Mail } from 'lucide-react';
+import { Save, Gauge, ShieldCheck, User, Mail, AlertTriangle } from 'lucide-react';
 import { Card, Button, Input, Textarea } from '../components/ui';
 import { GmailSetupGuide } from '../components/gmail/GmailSetupGuide';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { SENDING_PRESETS } from '../lib/format';
 
 export function SettingsPage() {
   const { user } = useAuth();
@@ -12,9 +13,9 @@ export function SettingsPage() {
 
   const [form, setForm] = useState({
     defaultSenderName: '',
-    defaultDelayMs: 1500,
-    defaultMaxPerMinute: 30,
-    defaultDailyLimit: 450,
+    defaultDelayMs: 15000,
+    defaultMaxPerMinute: 4,
+    defaultDailyLimit: 100,
     defaultMaxRetries: 3,
     physicalAddress: '',
     unsubscribeText: 'Unsubscribe from future emails',
@@ -29,9 +30,9 @@ export function SettingsPage() {
         if (settings) {
           setForm({
             defaultSenderName: settings.default_sender_name || user?.name || '',
-            defaultDelayMs: Number(settings.default_delay_ms ?? 1500),
-            defaultMaxPerMinute: Number(settings.default_max_per_minute ?? 30),
-            defaultDailyLimit: Number(settings.default_daily_limit ?? 450),
+            defaultDelayMs: Number(settings.default_delay_ms ?? 15000),
+            defaultMaxPerMinute: Number(settings.default_max_per_minute ?? 4),
+            defaultDailyLimit: Number(settings.default_daily_limit ?? 100),
             defaultMaxRetries: Number(settings.default_max_retries ?? 3),
             physicalAddress: settings.physical_address || '',
             unsubscribeText: settings.unsubscribe_text || 'Unsubscribe from future emails',
@@ -94,6 +95,42 @@ export function SettingsPage() {
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-slate-700">Speed Presets</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {SENDING_PRESETS.map((preset) => {
+                const active =
+                  Number(form.defaultDelayMs) === preset.delayMs &&
+                  Number(form.defaultMaxPerMinute) === preset.maxPerMinute &&
+                  Number(form.defaultDailyLimit) === preset.dailyLimit;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        defaultDelayMs: preset.delayMs,
+                        defaultMaxPerMinute: preset.maxPerMinute,
+                        defaultDailyLimit: preset.dailyLimit,
+                      }))
+                    }
+                    className={`rounded-xl border px-3 py-2 text-left transition ${
+                      active
+                        ? 'border-brand-300 bg-brand-50 text-brand-800 ring-1 ring-brand-200'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold">{preset.label}</span>
+                    <span className="block text-[11px] text-slate-500">
+                      {preset.hint} · {preset.dailyLimit}/day
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <Input
             label="Default Sender Display Name"
             placeholder="Alex from Northstar Labs"
@@ -105,8 +142,8 @@ export function SettingsPage() {
               label="Delay between emails (ms)"
               type="number"
               min={250}
-              max={60000}
-              step={250}
+              max={120000}
+              step={500}
               value={form.defaultDelayMs}
               onChange={(e) => setForm((f) => ({ ...f, defaultDelayMs: Number(e.target.value) }))}
             />
@@ -131,7 +168,7 @@ export function SettingsPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, defaultDailyLimit: Number(e.target.value) }))
               }
-              hint="Consumer Gmail: ~500/day · Workspace: ~2,000/day"
+              hint="Personal Gmail safe: 50–100/day · Workspace: ~500–2,000/day"
             />
             <Input
               label="Max retries on temp error"
@@ -144,6 +181,20 @@ export function SettingsPage() {
               }
             />
           </div>
+
+          {(Number(form.defaultDelayMs) < 10000 ||
+            Number(form.defaultMaxPerMinute) > 6 ||
+            Number(form.defaultDailyLimit) > 150) && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                High sending rate for personal <strong>@gmail.com</strong> accounts. Google may
+                block bursts with bounce emails. For safest delivery, choose{' '}
+                <strong>Safe Gmail</strong> (15s gap, 4/min, 100/day) and click{' '}
+                <strong>Save Settings</strong>.
+              </span>
+            </div>
+          )}
         </Card>
 
         {/* Compliance Footer */}

@@ -50,9 +50,9 @@ CREATE TABLE IF NOT EXISTS gmail_connections (
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id                 BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   default_sender_name     TEXT DEFAULT '',
-  default_delay_ms        INTEGER NOT NULL DEFAULT 1500,
-  default_max_per_minute  INTEGER NOT NULL DEFAULT 30,
-  default_daily_limit     INTEGER NOT NULL DEFAULT 450,
+  default_delay_ms        INTEGER NOT NULL DEFAULT 15000,
+  default_max_per_minute  INTEGER NOT NULL DEFAULT 4,
+  default_daily_limit     INTEGER NOT NULL DEFAULT 100,
   default_max_retries     INTEGER NOT NULL DEFAULT 3,
   physical_address        TEXT DEFAULT '',
   unsubscribe_text        TEXT NOT NULL DEFAULT 'Unsubscribe from future emails',
@@ -113,8 +113,8 @@ CREATE TABLE IF NOT EXISTS campaigns (
     status IN ('draft', 'queued', 'sending', 'paused', 'completed', 'completed_with_errors', 'cancelled', 'failed')
   ),
   pause_reason        TEXT,
-  delay_ms            INTEGER NOT NULL DEFAULT 1500,
-  max_per_minute      INTEGER NOT NULL DEFAULT 30,
+  delay_ms            INTEGER NOT NULL DEFAULT 15000,
+  max_per_minute      INTEGER NOT NULL DEFAULT 4,
   max_retries         INTEGER NOT NULL DEFAULT 3,
   opt_in_confirmed    BOOLEAN NOT NULL DEFAULT FALSE,
   opt_in_confirmed_at TIMESTAMPTZ,

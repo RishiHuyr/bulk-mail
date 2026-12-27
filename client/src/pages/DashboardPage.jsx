@@ -71,7 +71,7 @@ export function DashboardPage({ onNavigate }) {
     totalPending: 0,
     totalSuppressed: 0,
     sentToday: 0,
-    dailyLimit: 450,
+    dailyLimit: 100,
   };
   const recentCampaigns = data?.recentCampaigns || [];
   const activeCampaigns = recentCampaigns.filter((c) => ['sending', 'queued', 'paused'].includes(c.status));

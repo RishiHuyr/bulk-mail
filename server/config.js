@@ -105,10 +105,12 @@ export const config = {
     ],
   },
   queue: {
-    defaultDelayMs: Math.max(250, Number(process.env.DEFAULT_DELAY_MS || 1500)),
-    defaultMaxPerMinute: Math.max(1, Number(process.env.DEFAULT_MAX_PER_MINUTE || 30)),
-    defaultDailyLimit: Math.max(1, Number(process.env.DEFAULT_DAILY_LIMIT || 450)),
+    defaultDelayMs: Math.max(250, Number(process.env.DEFAULT_DELAY_MS || 15000)),
+    defaultMaxPerMinute: Math.max(1, Number(process.env.DEFAULT_MAX_PER_MINUTE || 4)),
+    defaultDailyLimit: Math.max(1, Number(process.env.DEFAULT_DAILY_LIMIT || 100)),
     defaultMaxRetries: Math.max(0, Number(process.env.DEFAULT_MAX_RETRIES || 3)),
     pollIntervalMs: Math.max(250, Number(process.env.QUEUE_POLL_INTERVAL_MS || 1000)),
+    batchSize: Math.max(1, Number(process.env.QUEUE_BATCH_SIZE || 20)),
+    batchCooldownMs: Math.max(0, Number(process.env.QUEUE_BATCH_COOLDOWN_MS || 120000)),
   },
 };

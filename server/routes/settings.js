@@ -7,7 +7,7 @@ const router = express.Router();
 
 const settingsSchema = z.object({
   defaultSenderName: z.string().trim().max(120).default(''),
-  defaultDelayMs: z.number().int().min(250).max(60000),
+  defaultDelayMs: z.number().int().min(250).max(120000),
   defaultMaxPerMinute: z.number().int().min(1).max(120),
   defaultDailyLimit: z.number().int().min(1).max(2000),
   defaultMaxRetries: z.number().int().min(0).max(6),

@@ -29,6 +29,7 @@ const {
   escapeCsvCell,
 } = await import('../server/utils/email.js');
 const { classifyGmailError } = await import('../server/services/gmail.js');
+const { computePacingDelayMs } = await import('../server/services/queue.js');
 const { parseCsvBuffer, analyzeCsvRecords } = await import('../server/utils/csv.js');
 
 let server;
@@ -149,6 +150,35 @@ test('gmail error classifier handles quota, auth, temporary, and bounce errors',
   const bounceErr = { code: 400, message: 'Recipient address rejected: user unknown' };
   assert.equal(classifyGmailError(bounceErr).kind, 'bounce');
   assert.equal(classifyGmailError(bounceErr).retryable, false);
+});
+
+test('queue pacing enforces rate spacing, jitter bounds, and batch cooldown', () => {
+  // Low delayMs + maxPerMinute=4 still paces at >= 15s to prevent bursts
+  const spaced = computePacingDelayMs({
+    delayMs: 2000,
+    maxPerMinute: 4,
+    sentInBatch: 1,
+    batchSize: 20,
+    batchCooldownMs: 120000,
+    random: () => 0.5,
+  });
+  assert.equal(spaced.effectiveDelay, 15000);
+  assert.equal(spaced.jitter, Math.floor(15000 * 0.5 * 0.25));
+  assert.equal(spaced.shouldCooldown, false);
+  assert.equal(spaced.totalWaitMs, spaced.effectiveDelay + spaced.jitter);
+
+  // Every 20th email triggers the batch cooldown pause
+  const cooldown = computePacingDelayMs({
+    delayMs: 15000,
+    maxPerMinute: 4,
+    sentInBatch: 20,
+    batchSize: 20,
+    batchCooldownMs: 120000,
+    random: () => 0,
+  });
+  assert.equal(cooldown.shouldCooldown, true);
+  assert.equal(cooldown.cooldownMs, 120000);
+  assert.equal(cooldown.totalWaitMs, 120000);
 });
 
 test('csv parser detects email, name, and company columns and deduplicates accurately', () => {

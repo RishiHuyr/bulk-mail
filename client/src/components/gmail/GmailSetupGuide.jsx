@@ -114,7 +114,7 @@ export function GmailSetupGuide({ compact = false }) {
               <p className="mt-0.5 text-[11px] text-slate-500">
                 Connected {formatDateTime(gmail.connectedAt)} · Sent today:{' '}
                 <span className="font-semibold text-navy-900 tabular">{gmail.sentToday ?? 0}</span> /{' '}
-                <span className="tabular">{gmail.dailyLimit ?? 450}</span>
+                <span className="tabular">{gmail.dailyLimit ?? 100}</span>
               </p>
             </div>
           </div>
